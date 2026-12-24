@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TCG Maker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <p class="eyebrow">A4 dọc · 9 thẻ 6×9 cm (lưới 3×3)</p>
+      <h1>TCG Maker</h1>
+    </div>
+    <div class="top-actions">
+      <span class="save-badge" id="save-status" hidden></span>
+      <button type="button" class="btn-quiet" id="import-json-btn">Mở dự án</button>
+      <button type="button" class="btn-quiet" id="export-json-btn" disabled>Lưu dự án</button>
+      <button type="button" class="btn" id="create-btn">Tạo mới</button>
+      <input id="file-input" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,image/jpeg,image/png,image/webp,image/bmp" multiple hidden>
+      <input id="json-input" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main id="stage"></main>
+
+  <footer id="export-bar" class="export-bar" hidden></footer>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800&display=swap">
+  <script src="app.js"></script>
+  <script src="nameplate.js"></script>
+</body>
+</html>
