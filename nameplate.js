@@ -447,3 +447,121 @@ exportPdfs = async () => {
     refreshExportState();
   }
 };
+
+/* ---------- điện thoại: khóa ảnh, chuyển thẻ, xoay ảnh ---------- */
+const isTouch = window.matchMedia("(pointer: coarse)").matches;
+let unlockedUid = null;
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .card-nav { display:none; }
+  .editor-frame.locked { touch-action:auto; cursor:default; }
+  @media (max-width:920px), (pointer:coarse) {
+    .export-bar { position:static; }
+    #stage { padding-bottom:16px; }
+    body { padding-bottom:84px; }
+    .card-nav:not([hidden]) { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:50; gap:8px; align-items:center;
+      padding:10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background:var(--panel); border-top:1px solid var(--border-strong); }
+    .card-nav button { flex:1; min-height:44px; }
+    .card-nav span { min-width:62px; text-align:center; font-size:13px; }
+    .toast-root { bottom:90px; }
+  }
+  @media (max-width:920px) { .workspace .preview-col { order:-1; } }
+</style>`);
+document.querySelector('meta[name="viewport"]').content = "width=device-width, initial-scale=1, viewport-fit=cover";
+
+const nav = document.createElement("nav");
+nav.className = "card-nav";
+nav.hidden = true;
+nav.innerHTML = '<button type="button" class="btn-quiet" data-step="-1">‹ Trước</button><span></span><button type="button" class="btn" data-step="1">Sau ›</button>';
+document.body.appendChild(nav);
+
+function stepCard(delta) {
+  const all = state.sheets.flatMap((sh, s) => sh.cards.map((_, i) => [s, i]));
+  const now = all.findIndex(([s, i]) => s === state.active && i === state.selected);
+  const next = all[now + delta];
+  if (!next) return;
+  document.activeElement?.blur();
+  [state.active, state.selected] = next;
+  render();
+  document.querySelector(".preview-col")?.scrollIntoView({ block: "start" });
+}
+nav.querySelectorAll("[data-step]").forEach((btn) => btn.addEventListener("click", () => stepCard(Number(btn.dataset.step))));
+
+/* Xoay tạo thẻ mới với ảnh đã xoay, nên Hoàn tác được và được lưu vào bản nháp. */
+let rotating = false;
+async function rotateImage() {
+  const old = selectedCard();
+  if (!old || rotating) return;
+  rotating = true;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = old.ih;
+    canvas.height = old.iw;
+    const ctx = canvas.getContext("2d");
+    ctx.translate(canvas.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(old.img, 0, 0);
+    const type = old.blob.type === "image/jpeg" ? "image/jpeg" : "image/png";
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.95));
+    const fresh = blob && await createCardFromBlob(blob, old.fileName,
+      { charName: old.charName, formName: old.formName, subName: old.subName, subSide: old.subSide });
+    if (!fresh) {
+      notify("Không xoay được ảnh này.", "error");
+      return;
+    }
+    snapshot();
+    state.cards.push(fresh);
+    state.sheets[state.active].cards[state.selected] = fresh;
+    render();
+    scheduleSave();
+  } finally {
+    rotating = false;
+  }
+}
+
+const editorBeforeMobile = renderEditor;
+renderEditor = () => {
+  editorBeforeMobile();
+  const card = selectedCard();
+  if (!card) return;
+  const all = state.sheets.flatMap((sh) => sh.cards);
+  nav.hidden = false;
+  nav.querySelector("span").textContent = `${all.indexOf(card) + 1}/${all.length}`;
+
+  const frame = document.querySelector(".editor-frame");
+  const wrap = frame.parentElement;
+  const tools = document.createElement("div");
+  tools.className = "editor-actions";
+  tools.style.cssText = "justify-content:center;margin-bottom:8px";
+  tools.innerHTML = '<button type="button" class="btn-quiet btn-sm" id="rotate-img">↻ Xoay ảnh</button>';
+  wrap.after(tools);
+  tools.querySelector("#rotate-img").addEventListener("click", rotateImage);
+  if (!isTouch) return;
+
+  /* Trên màn cảm ứng ảnh khóa sẵn, vuốt qua chỉ cuộn trang. */
+  const lock = document.createElement("button");
+  lock.type = "button";
+  tools.prepend(lock);
+  const apply = () => {
+    const locked = unlockedUid !== card.uid;
+    frame.classList.toggle("locked", locked);
+    lock.className = `btn-quiet btn-sm ${locked ? "" : "active"}`;
+    lock.textContent = locked ? "🔒 Chỉnh ảnh" : "✓ Xong, khóa ảnh";
+    const zoom = document.getElementById("zoom");
+    if (zoom) zoom.disabled = locked;
+  };
+  lock.addEventListener("click", () => {
+    unlockedUid = unlockedUid === card.uid ? null : card.uid;
+    apply();
+  });
+  wrap.addEventListener("pointerdown", (e) => {
+    if (unlockedUid !== card.uid) e.stopPropagation();
+  }, true);
+  apply();
+};
+
+const baseShowHero = showHero;
+showHero = () => {
+  nav.hidden = true;
+  baseShowHero();
+};
