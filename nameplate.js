@@ -3,7 +3,11 @@ const PL = { px: 600 / 2.54, w: 6, h: 1.1, top: 0.1, step: 0.3 };
 /* Hướng thẻ lưu kèm trong subSide ("before-h") để không phải sửa app.js. */
 const isWide = (card) => String(card.subSide || "").endsWith("-h");
 const isAfter = (card) => String(card.subSide || "").startsWith("after");
-const artSize = (card) => (isWide(card) ? { w: 9, h: 5.3 } : { w: 6, h: 8.3 });
+const artSize = (card) => (isWide(card) ? { w: 9, h: 5.45 } : { w: 6, h: 8.3 });
+/* Kích thước khung tên (cm); h gồm 0,1 cm chừa cho bóng đổ. */
+const geo = (card) => (isWide(card)
+  ? { h: 0.85, step: 0.2, main: [0.42, 0.28], status: [0.22, 0.15], sub: [0.18, 0.15] }
+  : { h: 1.1, step: 0.3, main: [0.6, 0.3], status: [0.3, 0.17], sub: [0.25, 0.17] });
 const PL_FONT = '800 100px "Montserrat", Arial, sans-serif';
 
 function plateFit(ctx, parts, maxW) {
@@ -42,18 +46,20 @@ function plateText(ctx, parts, fit, x, base) {
 
 function drawStrip(card) {
   const W = isWide(card) ? 9 : 6;
+  const g = geo(card);
   const up = (v) => String(v || "").trim().toLocaleUpperCase("vi");
   const main = up(card.charName), status = up(card.formName), sub = up(card.subName);
   const after = !!sub && isAfter(card);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(W * PL.px);
-  canvas.height = Math.round(PL.h * PL.px);
+  canvas.height = Math.round(g.h * PL.px);
   const ctx = canvas.getContext("2d");
-  const P = PL.px, t = PL.top, low = t + PL.step, bottom = PL.h;
+  const P = PL.px, t = PL.top, low = t + g.step, bottom = g.h;
+  const slantEnd = 1.5 + g.step;
   const mx = (x) => (after ? W - x : x) * P;
 
   ctx.beginPath();
-  [[0, low], [1.5, low], [1.8, t], [W, t], [W, bottom], [0, bottom]]
+  [[0, low], [1.5, low], [slantEnd, t], [W, t], [W, bottom], [0, bottom]]
     .forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](mx(x), y * P));
   ctx.closePath();
   ctx.save();
@@ -78,22 +84,25 @@ function drawStrip(card) {
     ctx.lineWidth = width * P;
     ctx.stroke();
   };
-  edge([[0, low + 0.018], [1.5, low + 0.018], [1.8, t + 0.018], [W, t + 0.018]], 0.036,
+  edge([[0, low + 0.018], [1.5, low + 0.018], [slantEnd, t + 0.018], [W, t + 0.018]], 0.036,
     [[0, "#777"], [0.3, "#e8e8e8"], [1, "#555"]]);
   edge([[0, bottom - 0.035], [W, bottom - 0.035]], 0.022,
     [[0, "#333"], [0.5, "#999"], [1, "#333"]]);
 
   let overflow = false;
   if (sub) {
-    const parts = [{ text: sub, cap: 0.25, min: 0.17 }];
+    const parts = [{ text: sub, cap: g.sub[0], min: g.sub[1] }];
     const fit = plateFit(ctx, parts, 1.34);
     overflow = fit.overflow;
     const center = after ? W - 0.75 : 0.75;
-    plateText(ctx, parts, fit, center - fit.width / 2, low + 0.35 + fit.caps[0] / 2);
+    plateText(ctx, parts, fit, center - fit.width / 2, low + (bottom - low) / 2 + fit.caps[0] / 2);
   }
   const parts = [];
-  if (main) parts.push({ text: main, cap: 0.6, min: 0.3 });
-  if (status) parts.push({ text: status, cap: 0.3, min: 0.17 });
+  /* Dấu chồng (Ầ, Ỗ…) cần thêm khoảng trên: thu chữ một chút và hạ đường chân. */
+  const stacked = /[\u0300-\u036f]{2}/.test((main + status).normalize("NFD"));
+  const fitCap = stacked ? 0.86 : 1;
+  if (main) parts.push({ text: main, cap: g.main[0] * fitCap, min: g.main[1] });
+  if (status) parts.push({ text: status, cap: g.status[0], min: g.status[1] });
   if (after) parts.reverse();
   if (parts.length) {
     const left = after ? 0.1 : 1.85, right = after ? W - 1.85 : W - 0.1;
@@ -101,7 +110,7 @@ function drawStrip(card) {
     overflow = overflow || fit.overflow;
     let x = (left + right - fit.width) / 2;
     if (!sub) x = Math.min(Math.max(W / 2 - fit.width / 2, left), right - fit.width);
-    plateText(ctx, parts, fit, x, t + 0.5 + fit.caps[0] / 2);
+    plateText(ctx, parts, fit, x, t + (bottom - t) / 2 + fit.caps[0] / 2 + (stacked ? 0.04 : 0));
   }
   return { canvas, overflow };
 }
@@ -120,14 +129,14 @@ function wideCard(card) {
   const crop = cropFrom(card);
   const art = document.createElement("canvas");
   art.width = Math.round(9 * k);
-  art.height = Math.round(5.3 * k);
+  art.height = Math.round(5.45 * k);
   const actx = art.getContext("2d");
   actx.drawImage(card.img, crop.x, crop.y, crop.w, crop.h, 0, 0, art.width, art.height);
   if (state.exportColor === "bw") applyBwLutToContext(actx, art.width, art.height, state.bw);
   ctx.drawImage(art, 0, 0);
   ctx.lineWidth = 0.02 * k;
   ctx.strokeRect(0, 0, 9 * k, 6 * k);
-  ctx.drawImage(drawStrip(card).canvas, 0, 4.9 * k, 9 * k, 1.1 * k);
+  ctx.drawImage(drawStrip(card).canvas, 0, (6 - geo(card).h) * k, 9 * k, geo(card).h * k);
   return out.toDataURL("image/png");
 }
 
@@ -279,7 +288,7 @@ renderEditor = () => {
   frame.classList.toggle("wide", wide);
   frame.style.aspectRatio = `${W} / ${H}`;
   frame.insertAdjacentHTML("beforeend",
-    `<div class="plate-view" style="height:${(PL.h / H) * 100}%"><div id="plate-preview"></div></div>`);
+    `<div class="plate-view" style="height:${(geo(card).h / H) * 100}%"><div id="plate-preview"></div></div>`);
 
   /* Khung nhập: cùng hình bậc thang, bấm vào thì tách thành 3 hàng. */
   const form = document.createElement("div");
@@ -564,4 +573,81 @@ const baseShowHero = showHero;
 showHero = () => {
   nav.hidden = true;
   baseShowHero();
+};
+
+/* ---------- tổng quan tất cả trang + lọc dọc / ngang ---------- */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .ov { position:fixed; inset:0; z-index:80; overflow:auto; background:var(--panel, #f7f4ee); padding:16px 16px 40px; }
+  .ov-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:1200px; margin:0 auto 14px; }
+  .ov-bar .ov-close { margin-left:auto; }
+  .ov-pages { display:grid; gap:18px; max-width:1200px; margin:0 auto; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); }
+  .ov-pages h3 { margin:0 0 6px; font-size:13px; }
+  .ov-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; }
+  .ov-cell { position:relative; aspect-ratio:2/3; padding:0; border:1px dashed var(--border-strong); background:var(--panel); overflow:hidden; }
+  button.ov-cell { border-style:solid; cursor:pointer; }
+  .ov-cell.current { outline:3px solid var(--accent); outline-offset:-3px; }
+  .ov-cell.dim { opacity:.18; }
+  .ov-cell img { width:100%; height:100%; object-fit:cover; display:block; }
+  .ov-cell b { position:absolute; top:2px; right:2px; padding:0 4px; font-size:12px; background:#111; color:#fff; border-radius:3px; }
+  .ov-cell small { position:absolute; left:0; right:0; bottom:0; padding:2px; font-size:10px; background:#111; color:#fff;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+</style>`);
+
+let ovFilter = "all";
+function openOverview() {
+  document.querySelector(".ov")?.remove();
+  const cards = state.sheets.flatMap((sh) => sh.cards);
+  const wideCount = cards.filter(isWide).length;
+  const chip = (key, label) => `<button type="button" class="btn-quiet btn-sm ${ovFilter === key ? "active" : ""}" data-filter="${key}">${label}</button>`;
+  const ov = document.createElement("div");
+  ov.className = "ov";
+  ov.setAttribute("role", "dialog");
+  ov.setAttribute("aria-label", "Tổng quan các trang");
+  ov.innerHTML = `
+    <div class="ov-bar">
+      ${chip("all", `Tất cả ${cards.length}`)}${chip("tall", `▯ Dọc ${cards.length - wideCount}`)}${chip("wide", `▭ Ngang ${wideCount}`)}
+      <button type="button" class="btn-quiet btn-sm ov-close">Đóng ✕</button>
+    </div>
+    <div class="ov-pages">${state.sheets.map((sheet, s) => `
+      <section>
+        <h3>Trang ${s + 1} · ${sheet.cards.length}/9${sheet.filename.trim() ? ` · ${esc(sheet.filename.trim())}` : ""}</h3>
+        <div class="ov-grid">${Array.from({ length: 9 }, (_, i) => {
+          const card = sheet.cards[i];
+          if (!card) return '<div class="ov-cell"></div>';
+          const dim = ovFilter !== "all" && isWide(card) !== (ovFilter === "wide");
+          const current = s === state.active && i === state.selected;
+          const name = formatCardName(card);
+          return `<button type="button" class="ov-cell ${dim ? "dim" : ""} ${current ? "current" : ""}" data-go="${s},${i}"
+            aria-label="Trang ${s + 1}, thẻ ${i + 1}"><img alt="" loading="lazy" src="${cardDisplayUrl(card)}"><b>${isWide(card) ? "▭" : "▯"}</b>${name ? `<small>${esc(name)}</small>` : ""}</button>`;
+        }).join("")}</div>
+      </section>`).join("")}
+    </div>`;
+  ov.querySelector(".ov-close").addEventListener("click", () => ov.remove());
+  ov.querySelectorAll("[data-filter]").forEach((btn) => btn.addEventListener("click", () => {
+    ovFilter = btn.dataset.filter;
+    const top = ov.scrollTop;
+    openOverview();
+    document.querySelector(".ov").scrollTop = top;
+  }));
+  ov.querySelectorAll("[data-go]").forEach((btn) => btn.addEventListener("click", () => {
+    [state.active, state.selected] = btn.dataset.go.split(",").map(Number);
+    ov.remove();
+    render();
+    document.querySelector(".preview-col")?.scrollIntoView({ block: "nearest" });
+  }));
+  document.body.appendChild(ov);
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelector(".ov")?.remove(); });
+
+const editorBeforeOverview = renderEditor;
+renderEditor = () => {
+  editorBeforeOverview();
+  const tabs = stage.querySelector(".tabs");
+  if (!tabs || tabs.querySelector(".ov-open")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "tab ov-open";
+  btn.textContent = "▦ Tất cả trang";
+  btn.addEventListener("click", openOverview);
+  tabs.prepend(btn);
 };
