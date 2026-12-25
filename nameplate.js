@@ -55,11 +55,12 @@ function drawStrip(card) {
   canvas.height = Math.round(g.h * PL.px);
   const ctx = canvas.getContext("2d");
   const P = PL.px, t = PL.top, low = t + g.step, bottom = g.h;
-  const slantEnd = 1.5 + g.step;
+const S = isWide(card) ? 2.25 : 1.5;
+const slantEnd = S + g.step;
   const mx = (x) => (after ? W - x : x) * P;
 
-  ctx.beginPath();
-  [[0, low], [1.5, low], [slantEnd, t], [W, t], [W, bottom], [0, bottom]]
+   ctx.beginPath();
+  [[0, low], [S, low], [slantEnd, t], [W, t], [W, bottom], [0, bottom]]
     .forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](mx(x), y * P));
   ctx.closePath();
   ctx.save();
@@ -84,17 +85,17 @@ function drawStrip(card) {
     ctx.lineWidth = width * P;
     ctx.stroke();
   };
-  edge([[0, low + 0.018], [1.5, low + 0.018], [slantEnd, t + 0.018], [W, t + 0.018]], 0.036,
-    [[0, "#777"], [0.3, "#e8e8e8"], [1, "#555"]]);
+  edge([[0, low + 0.018], [S, low + 0.018], [slantEnd, t + 0.018], [W, t + 0.018]], 0.036,
+      [[0, "#777"], [0.3, "#e8e8e8"], [1, "#555"]]);
   edge([[0, bottom - 0.035], [W, bottom - 0.035]], 0.022,
     [[0, "#333"], [0.5, "#999"], [1, "#333"]]);
 
   let overflow = false;
   if (sub) {
     const parts = [{ text: sub, cap: g.sub[0], min: g.sub[1] }];
-    const fit = plateFit(ctx, parts, 1.34);
+    const fit = plateFit(ctx, parts, S - 0.16);
     overflow = fit.overflow;
-    const center = after ? W - 0.75 : 0.75;
+    const center =after ? W - S / 2 : S / 2;
     plateText(ctx, parts, fit, center - fit.width / 2, low + (bottom - low) / 2 + fit.caps[0] / 2);
   }
   const parts = [];
@@ -105,8 +106,8 @@ function drawStrip(card) {
   if (status) parts.push({ text: status, cap: g.status[0], min: g.status[1] });
   if (after) parts.reverse();
   if (parts.length) {
-    const left = after ? 0.1 : 1.85, right = after ? W - 1.85 : W - 0.1;
-    const fit = plateFit(ctx, parts, right - left);
+const left = after ? 0.1 : slantEnd + 0.05, right = after ? W - slantEnd - 0.05 : W - 0.1;    
+const fit = plateFit(ctx, parts, right - left);
     overflow = overflow || fit.overflow;
     let x = (left + right - fit.width) / 2;
     if (!sub) x = Math.min(Math.max(W / 2 - fit.width / 2, left), right - fit.width);
